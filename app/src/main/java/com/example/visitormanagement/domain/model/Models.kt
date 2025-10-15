@@ -29,7 +29,8 @@ data class Destination(
     val id: String,
     val type: DestinationType,
     val name: String,
-    val details: String? = null
+    val details: String? = null,
+    val ownerPhone: String? = null
 )
 
 enum class DestinationType(val displayName: String) {

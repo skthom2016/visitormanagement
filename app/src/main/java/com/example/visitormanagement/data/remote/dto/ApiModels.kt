@@ -43,5 +43,6 @@ data class DestinationResponse(
     val id: String,
     val type: String,
     val name: String,
-    val details: String?
+    val details: String?,
+    @SerializedName("owner_phone") val ownerPhone: String?
 )
