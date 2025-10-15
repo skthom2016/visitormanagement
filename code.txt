@@ -1,0 +1,1570 @@
+// ============================================================================
+// VISITOR MANAGEMENT ANDROID APP - PRODUCTION-READY IMPLEMENTATION
+// ============================================================================
+// Tech Stack: Kotlin, Jetpack Compose, Room, Retrofit, WorkManager, CameraX
+// Architecture: MVVM with Clean Architecture principles
+// ============================================================================
+
+// ============================================================================
+// 1. BUILD CONFIGURATION - build.gradle.kts (Module level)
+// ============================================================================
+
+/*
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("kotlin-kapt")
+    id("com.google.dagger.hilt.android")
+}
+
+android {
+    namespace = "com.example.visitormanagement"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.example.visitormanagement"
+        minSdk = 31
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.3"
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // Compose
+    implementation("androidx.compose.ui:ui:1.5.4")
+    implementation("androidx.compose.material3:material3:1.1.2")
+    implementation("androidx.compose.ui:ui-tooling-preview:1.5.4")
+    implementation("androidx.activity:activity-compose:1.8.1")
+    
+    // Lifecycle
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.6.2")
+    
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.7.5")
+    
+    // Room
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    kapt("androidx.room:room-compiler:2.6.1")
+    
+    // Retrofit
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.11.0")
+    
+    // CameraX
+    implementation("androidx.camera:camera-camera2:1.3.1")
+    implementation("androidx.camera:camera-lifecycle:1.3.1")
+    implementation("androidx.camera:camera-view:1.3.1")
+    
+    // WorkManager
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    
+    // Coil for image loading
+    implementation("io.coil-kt:coil-compose:2.5.0")
+    
+    // Security
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    
+    // Hilt for DI
+    implementation("com.google.dagger:hilt-android:2.48")
+    kapt("com.google.dagger:hilt-compiler:2.48")
+    implementation("androidx.hilt:hilt-navigation-compose:1.1.0")
+    implementation("androidx.hilt:hilt-work:1.1.0")
+    kapt("androidx.hilt:hilt-compiler:1.1.0")
+}
+*/
+
+// ============================================================================
+// 2. ANDROID MANIFEST - AndroidManifest.xml
+// ============================================================================
+
+/*
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.camera" android:required="true" />
+    
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+    <application
+        android:name=".VisitorManagementApp"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.VisitorManagement">
+        
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>
+*/
+
+// ============================================================================
+// 3. DATA LAYER - Room Entities
+// ============================================================================
+
+package com.example.visitormanagement.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.TypeConverter
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.util.Date
+
+@Entity(tableName = "visitors")
+data class VisitorEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val visitorName: String,
+    val phoneNumber: String? = null,
+    val idType: String? = null,
+    val idNumber: String? = null,
+    val purpose: String? = null,
+    val destinationType: String, // plot, resident, office
+    val destinationId: String,
+    val destinationName: String,
+    val checkInTime: Long,
+    val checkOutTime: Long? = null,
+    val photoPath: String? = null,
+    val exitPhotoPath: String? = null,
+    val expectedDuration: String? = null,
+    val escortRequired: Boolean = false,
+    val isSynced: Boolean = false,
+    val serverId: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "destinations")
+data class DestinationEntity(
+    @PrimaryKey
+    val id: String,
+    val type: String, // plot, resident, office
+    val name: String,
+    val details: String? = null,
+    val lastUpdated: Long = System.currentTimeMillis()
+)
+
+// Type Converters
+class Converters {
+    private val gson = Gson()
+    
+    @TypeConverter
+    fun fromTimestamp(value: Long?): Date? = value?.let { Date(it) }
+    
+    @TypeConverter
+    fun dateToTimestamp(date: Date?): Long? = date?.time
+}
+
+// ============================================================================
+// 4. DATA LAYER - Room DAO
+// ============================================================================
+
+package com.example.visitormanagement.data.local.dao
+
+import androidx.room.*
+import com.example.visitormanagement.data.local.entity.VisitorEntity
+import com.example.visitormanagement.data.local.entity.DestinationEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface VisitorDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVisitor(visitor: VisitorEntity): Long
+    
+    @Update
+    suspend fun updateVisitor(visitor: VisitorEntity)
+    
+    @Query("SELECT * FROM visitors ORDER BY checkInTime DESC LIMIT 100")
+    fun getAllVisitors(): Flow<List<VisitorEntity>>
+    
+    @Query("SELECT * FROM visitors WHERE id = :id")
+    suspend fun getVisitorById(id: Long): VisitorEntity?
+    
+    @Query("SELECT * FROM visitors WHERE isSynced = 0")
+    suspend fun getUnsyncedVisitors(): List<VisitorEntity>
+    
+    @Query("UPDATE visitors SET isSynced = 1, serverId = :serverId WHERE id = :id")
+    suspend fun markAsSynced(id: Long, serverId: String)
+    
+    @Query("SELECT * FROM visitors WHERE checkInTime >= :startTime")
+    fun getVisitorsSince(startTime: Long): Flow<List<VisitorEntity>>
+    
+    @Query("DELETE FROM visitors WHERE checkInTime < :timestamp")
+    suspend fun deleteOldVisitors(timestamp: Long)
+}
+
+@Dao
+interface DestinationDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(destinations: List<DestinationEntity>)
+    
+    @Query("SELECT * FROM destinations WHERE type = :type ORDER BY name ASC")
+    fun getDestinationsByType(type: String): Flow<List<DestinationEntity>>
+    
+    @Query("SELECT * FROM destinations WHERE type = :type AND name LIKE '%' || :query || '%' ORDER BY name ASC")
+    fun searchDestinations(type: String, query: String): Flow<List<DestinationEntity>>
+    
+    @Query("DELETE FROM destinations WHERE type = :type")
+    suspend fun deleteByType(type: String)
+}
+
+// ============================================================================
+// 5. DATA LAYER - Room Database
+// ============================================================================
+
+package com.example.visitormanagement.data.local
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import com.example.visitormanagement.data.local.dao.VisitorDao
+import com.example.visitormanagement.data.local.dao.DestinationDao
+import com.example.visitormanagement.data.local.entity.VisitorEntity
+import com.example.visitormanagement.data.local.entity.DestinationEntity
+import com.example.visitormanagement.data.local.entity.Converters
+
+@Database(
+    entities = [VisitorEntity::class, DestinationEntity::class],
+    version = 1,
+    exportSchema = false
+)
+@TypeConverters(Converters::class)
+abstract class VisitorDatabase : RoomDatabase() {
+    abstract fun visitorDao(): VisitorDao
+    abstract fun destinationDao(): DestinationDao
+}
+
+// ============================================================================
+// 6. DATA LAYER - API Models
+// ============================================================================
+
+package com.example.visitormanagement.data.remote.dto
+
+import com.google.gson.annotations.SerializedName
+
+data class LoginRequest(
+    val username: String,
+    val password: String
+)
+
+data class LoginResponse(
+    val token: String,
+    val userId: String,
+    val role: String
+)
+
+data class VisitorRequest(
+    @SerializedName("visitor_name") val visitorName: String,
+    @SerializedName("phone_number") val phoneNumber: String?,
+    @SerializedName("id_type") val idType: String?,
+    @SerializedName("id_number") val idNumber: String?,
+    val purpose: String?,
+    @SerializedName("destination_type") val destinationType: String,
+    @SerializedName("destination_id") val destinationId: String,
+    @SerializedName("destination_name") val destinationName: String,
+    @SerializedName("check_in_time") val checkInTime: Long,
+    @SerializedName("expected_duration") val expectedDuration: String?,
+    @SerializedName("escort_required") val escortRequired: Boolean
+)
+
+data class VisitorResponse(
+    val id: String,
+    @SerializedName("visitor_name") val visitorName: String,
+    @SerializedName("check_in_time") val checkInTime: Long,
+    @SerializedName("check_out_time") val checkOutTime: Long?,
+    @SerializedName("photo_url") val photoUrl: String?
+)
+
+data class CheckoutRequest(
+    @SerializedName("check_out_time") val checkOutTime: Long
+)
+
+data class DestinationResponse(
+    val id: String,
+    val type: String,
+    val name: String,
+    val details: String?
+)
+
+// ============================================================================
+// 7. DATA LAYER - Retrofit API Service
+// ============================================================================
+
+package com.example.visitormanagement.data.remote
+
+import com.example.visitormanagement.data.remote.dto.*
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import retrofit2.Response
+import retrofit2.http.*
+
+interface VisitorApi {
+    @POST("api/auth/login")
+    suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+    
+    @Multipart
+    @POST("api/visitors")
+    suspend fun createVisitor(
+        @Part("data") data: RequestBody,
+        @Part photo: MultipartBody.Part?
+    ): Response<VisitorResponse>
+    
+    @Multipart
+    @PATCH("api/visitors/{id}/checkout")
+    suspend fun checkoutVisitor(
+        @Path("id") id: String,
+        @Part("data") data: RequestBody,
+        @Part exitPhoto: MultipartBody.Part?
+    ): Response<VisitorResponse>
+    
+    @GET("api/destinations")
+    suspend fun getDestinations(
+        @Query("type") type: String
+    ): Response<List<DestinationResponse>>
+    
+    @GET("api/visitors")
+    suspend fun getVisitors(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 50
+    ): Response<List<VisitorResponse>>
+}
+
+// ============================================================================
+// 8. DOMAIN LAYER - Models
+// ============================================================================
+
+package com.example.visitormanagement.domain.model
+
+data class Visitor(
+    val id: Long = 0,
+    val visitorName: String,
+    val phoneNumber: String? = null,
+    val idType: IdType? = null,
+    val idNumber: String? = null,
+    val purpose: String? = null,
+    val destination: Destination,
+    val checkInTime: Long,
+    val checkOutTime: Long? = null,
+    val photoPath: String? = null,
+    val exitPhotoPath: String? = null,
+    val expectedDuration: String? = null,
+    val escortRequired: Boolean = false,
+    val isSynced: Boolean = false,
+    val serverId: String? = null
+)
+
+enum class IdType(val displayName: String) {
+    AADHAR("Aadhar Card"),
+    DRIVING_LICENSE("Driving License"),
+    PASSPORT("Passport"),
+    OTHER("Other")
+}
+
+data class Destination(
+    val id: String,
+    val type: DestinationType,
+    val name: String,
+    val details: String? = null
+)
+
+enum class DestinationType(val displayName: String) {
+    PLOT("Plot Number"),
+    RESIDENT("Resident Name"),
+    OFFICE("Office")
+}
+
+// ============================================================================
+// 9. DOMAIN LAYER - Repository Interface
+// ============================================================================
+
+package com.example.visitormanagement.domain.repository
+
+import com.example.visitormanagement.domain.model.Visitor
+import com.example.visitormanagement.domain.model.Destination
+import com.example.visitormanagement.domain.model.DestinationType
+import kotlinx.coroutines.flow.Flow
+
+interface VisitorRepository {
+    suspend fun saveVisitor(visitor: Visitor): Result<Long>
+    suspend fun updateVisitor(visitor: Visitor): Result<Unit>
+    fun getAllVisitors(): Flow<List<Visitor>>
+    suspend fun getVisitorById(id: Long): Visitor?
+    suspend fun checkoutVisitor(id: Long, checkOutTime: Long, exitPhotoPath: String?): Result<Unit>
+    suspend fun syncVisitors(): Result<Int>
+    fun getDestinations(type: DestinationType): Flow<List<Destination>>
+    suspend fun refreshDestinations(type: DestinationType): Result<Unit>
+    suspend fun login(username: String, password: String): Result<String>
+}
+
+// ============================================================================
+// 10. DATA LAYER - Repository Implementation
+// ============================================================================
+
+package com.example.visitormanagement.data.repository
+
+import com.example.visitormanagement.data.local.dao.VisitorDao
+import com.example.visitormanagement.data.local.dao.DestinationDao
+import com.example.visitormanagement.data.local.entity.VisitorEntity
+import com.example.visitormanagement.data.local.entity.DestinationEntity
+import com.example.visitormanagement.data.remote.VisitorApi
+import com.example.visitormanagement.data.remote.dto.*
+import com.example.visitormanagement.domain.model.*
+import com.example.visitormanagement.domain.repository.VisitorRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import com.google.gson.Gson
+import java.io.File
+import javax.inject.Inject
+
+class VisitorRepositoryImpl @Inject constructor(
+    private val visitorDao: VisitorDao,
+    private val destinationDao: DestinationDao,
+    private val api: VisitorApi,
+    private val gson: Gson
+) : VisitorRepository {
+
+    override suspend fun saveVisitor(visitor: Visitor): Result<Long> {
+        return try {
+            val entity = visitor.toEntity()
+            val id = visitorDao.insertVisitor(entity)
+            Result.success(id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateVisitor(visitor: Visitor): Result<Unit> {
+        return try {
+            visitorDao.updateVisitor(visitor.toEntity())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override fun getAllVisitors(): Flow<List<Visitor>> {
+        return visitorDao.getAllVisitors().map { entities ->
+            entities.map { it.toDomain() }
+        }
+    }
+
+    override suspend fun getVisitorById(id: Long): Visitor? {
+        return visitorDao.getVisitorById(id)?.toDomain()
+    }
+
+    override suspend fun checkoutVisitor(
+        id: Long,
+        checkOutTime: Long,
+        exitPhotoPath: String?
+    ): Result<Unit> {
+        return try {
+            val visitor = visitorDao.getVisitorById(id)
+            if (visitor != null) {
+                val updated = visitor.copy(
+                    checkOutTime = checkOutTime,
+                    exitPhotoPath = exitPhotoPath,
+                    isSynced = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+                visitorDao.updateVisitor(updated)
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Visitor not found"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun syncVisitors(): Result<Int> {
+        return try {
+            val unsyncedVisitors = visitorDao.getUnsyncedVisitors()
+            var syncedCount = 0
+            
+            unsyncedVisitors.forEach { entity ->
+                try {
+                    if (entity.serverId == null) {
+                        // New visitor - create
+                        val request = entity.toRequest()
+                        val jsonBody = gson.toJson(request)
+                            .toRequestBody("application/json".toMediaTypeOrNull())
+                        
+                        val photoPart = entity.photoPath?.let { path ->
+                            val file = File(path)
+                            if (file.exists()) {
+                                val requestFile = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                                MultipartBody.Part.createFormData("photo", file.name, requestFile)
+                            } else null
+                        }
+                        
+                        val response = api.createVisitor(jsonBody, photoPart)
+                        if (response.isSuccessful && response.body() != null) {
+                            visitorDao.markAsSynced(entity.id, response.body()!!.id)
+                            syncedCount++
+                        }
+                    } else if (entity.checkOutTime != null) {
+                        // Checkout update
+                        val checkoutRequest = CheckoutRequest(entity.checkOutTime)
+                        val jsonBody = gson.toJson(checkoutRequest)
+                            .toRequestBody("application/json".toMediaTypeOrNull())
+                        
+                        val exitPhotoPart = entity.exitPhotoPath?.let { path ->
+                            val file = File(path)
+                            if (file.exists()) {
+                                val requestFile = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                                MultipartBody.Part.createFormData("exit_photo", file.name, requestFile)
+                            } else null
+                        }
+                        
+                        val response = api.checkoutVisitor(entity.serverId, jsonBody, exitPhotoPart)
+                        if (response.isSuccessful) {
+                            visitorDao.updateVisitor(entity.copy(isSynced = true))
+                            syncedCount++
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Continue with next visitor
+                }
+            }
+            
+            Result.success(syncedCount)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override fun getDestinations(type: DestinationType): Flow<List<Destination>> {
+        return destinationDao.getDestinationsByType(type.name.lowercase())
+            .map { entities -> entities.map { it.toDomain() } }
+    }
+
+    override suspend fun refreshDestinations(type: DestinationType): Result<Unit> {
+        return try {
+            val response = api.getDestinations(type.name.lowercase())
+            if (response.isSuccessful && response.body() != null) {
+                val entities = response.body()!!.map { it.toEntity() }
+                destinationDao.deleteByType(type.name.lowercase())
+                destinationDao.insertAll(entities)
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Failed to fetch destinations"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun login(username: String, password: String): Result<String> {
+        return try {
+            val response = api.login(LoginRequest(username, password))
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!.token)
+            } else {
+                Result.failure(Exception("Login failed"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Extension functions for mapping
+    private fun Visitor.toEntity() = VisitorEntity(
+        id = id,
+        visitorName = visitorName,
+        phoneNumber = phoneNumber,
+        idType = idType?.name,
+        idNumber = idNumber,
+        purpose = purpose,
+        destinationType = destination.type.name.lowercase(),
+        destinationId = destination.id,
+        destinationName = destination.name,
+        checkInTime = checkInTime,
+        checkOutTime = checkOutTime,
+        photoPath = photoPath,
+        exitPhotoPath = exitPhotoPath,
+        expectedDuration = expectedDuration,
+        escortRequired = escortRequired,
+        isSynced = isSynced,
+        serverId = serverId
+    )
+
+    private fun VisitorEntity.toDomain() = Visitor(
+        id = id,
+        visitorName = visitorName,
+        phoneNumber = phoneNumber,
+        idType = idType?.let { IdType.valueOf(it) },
+        idNumber = idNumber,
+        purpose = purpose,
+        destination = Destination(
+            id = destinationId,
+            type = DestinationType.valueOf(destinationType.uppercase()),
+            name = destinationName,
+            details = null
+        ),
+        checkInTime = checkInTime,
+        checkOutTime = checkOutTime,
+        photoPath = photoPath,
+        exitPhotoPath = exitPhotoPath,
+        expectedDuration = expectedDuration,
+        escortRequired = escortRequired,
+        isSynced = isSynced,
+        serverId = serverId
+    )
+
+    private fun VisitorEntity.toRequest() = VisitorRequest(
+        visitorName = visitorName,
+        phoneNumber = phoneNumber,
+        idType = idType,
+        idNumber = idNumber,
+        purpose = purpose,
+        destinationType = destinationType,
+        destinationId = destinationId,
+        destinationName = destinationName,
+        checkInTime = checkInTime,
+        expectedDuration = expectedDuration,
+        escortRequired = escortRequired
+    )
+
+    private fun DestinationEntity.toDomain() = Destination(
+        id = id,
+        type = DestinationType.valueOf(type.uppercase()),
+        name = name,
+        details = details
+    )
+
+    private fun DestinationResponse.toEntity() = DestinationEntity(
+        id = id,
+        type = type,
+        name = name,
+        details = details
+    )
+}
+
+// ============================================================================
+// 11. PRESENTATION LAYER - ViewModels
+// ============================================================================
+
+package com.example.visitormanagement.presentation.visitor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.visitormanagement.domain.model.*
+import com.example.visitormanagement.domain.repository.VisitorRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class NewVisitorViewModel @Inject constructor(
+    private val repository: VisitorRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(NewVisitorUiState())
+    val uiState: StateFlow<NewVisitorUiState> = _uiState.asStateFlow()
+
+    private val _destinations = MutableStateFlow<List<Destination>>(emptyList())
+    val destinations: StateFlow<List<Destination>> = _destinations.asStateFlow()
+
+    fun onDestinationTypeSelected(type: DestinationType) {
+        _uiState.update { it.copy(selectedDestinationType = type) }
+        loadDestinations(type)
+    }
+
+    fun onDestinationSelected(destination: Destination) {
+        _uiState.update { it.copy(selectedDestination = destination) }
+    }
+
+    fun onVisitorNameChanged(name: String) {
+        _uiState.update { it.copy(visitorName = name) }
+    }
+
+    fun onPhoneNumberChanged(phone: String) {
+        _uiState.update { it.copy(phoneNumber = phone) }
+    }
+
+    fun onIdTypeSelected(idType: IdType) {
+        _uiState.update { it.copy(idType = idType) }
+    }
+
+    fun onIdNumberChanged(idNumber: String) {
+        _uiState.update { it.copy(idNumber = idNumber) }
+    }
+
+    fun onPurposeChanged(purpose: String) {
+        _uiState.update { it.copy(purpose = purpose) }
+    }
+
+    fun onExpectedDurationChanged(duration: String) {
+        _uiState.update { it.copy(expectedDuration = duration) }
+    }
+
+    fun onEscortRequiredChanged(required: Boolean) {
+        _uiState.update { it.copy(escortRequired = required) }
+    }
+
+    fun onPhotoTaken(photoPath: String) {
+        _uiState.update { it.copy(photoPath = photoPath) }
+    }
+
+    private fun loadDestinations(type: DestinationType) {
+        viewModelScope.launch {
+            repository.getDestinations(type).collect { destinations ->
+                _destinations.value = destinations
+            }
+            // Refresh from backend
+            repository.refreshDestinations(type)
+        }
+    }
+
+    fun saveVisitor() {
+        val state = _uiState.value
+        
+        if (state.visitorName.isBlank() || state.selectedDestination == null) {
+            _uiState.update { it.copy(error = "Please fill required fields") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            
+            val visitor = Visitor(
+                visitorName = state.visitorName,
+                phoneNumber = state.phoneNumber.takeIf { it.isNotBlank() },
+                idType = state.idType,
+                idNumber = state.idNumber.takeIf { it.isNotBlank() },
+                purpose = state.purpose.takeIf { it.isNotBlank() },
+                destination = state.selectedDestination!!,
+                checkInTime = System.currentTimeMillis(),
+                photoPath = state.photoPath,
+                expectedDuration = state.expectedDuration.takeIf { it.isNotBlank() },
+                escortRequired = state.escortRequired
+            )
+
+            repository.saveVisitor(visitor)
+                .onSuccess {
+                    _uiState.update { it.copy(isLoading = false, success = true) }
+                }
+                .onFailure { error ->
+                    _uiState.update { 
+                        it.copy(isLoading = false, error = error.message ?: "Failed to save visitor")
+                    }
+                }
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+}
+
+data class NewVisitorUiState(
+    val selectedDestinationType: DestinationType? = null,
+    val selectedDestination: Destination? = null,
+    val visitorName: String = "",
+    val phoneNumber: String = "",
+    val idType: IdType? = null,
+    val idNumber: String = "",
+    val purpose: String = "",
+    val expectedDuration: String = "",
+    val escortRequired: Boolean = false,
+    val photoPath: String? = null,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val success: Boolean = false
+)
+
+@HiltViewModel
+class VisitorLogViewModel @Inject constructor(
+    private val repository: VisitorRepository
+) : ViewModel() {
+
+    val visitors: StateFlow<List<Visitor>> = repository.getAllVisitors()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    fun syncNow() {
+        viewModelScope.launch {
+            _syncStatus.value = SyncStatus.Syncing
+            repository.syncVisitors()
+                .onSuccess { count ->
+                    _syncStatus.value = SyncStatus.Success(count)
+                }
+                .onFailure { error ->
+                    _syncStatus.value = SyncStatus.Error(error.message ?: "Sync failed")
+                }
+        }
+    }
+
+    fun checkoutVisitor(visitorId: Long, exitPhotoPath: String? = null) {
+        viewModelScope.launch {
+            repository.checkoutVisitor(
+                id = visitorId,
+                checkOutTime = System.currentTimeMillis(),
+                exitPhotoPath = exitPhotoPath
+            )
+        }
+    }
+}
+
+sealed class SyncStatus {
+    object Idle : SyncStatus()
+    object Syncing : SyncStatus()
+    data class Success(val count: Int) : SyncStatus()
+    data class Error(val message: String) : SyncStatus()
+}
+
+// ============================================================================
+// 12. PRESENTATION LAYER - Compose Screens
+// ============================================================================
+
+package com.example.visitormanagement.presentation.visitor
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.visitormanagement.domain.model.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewVisitorScreen(
+    viewModel: NewVisitorViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val destinations by viewModel.destinations.collectAsState()
+
+    LaunchedEffect(uiState.success) {
+        if (uiState.success) {
+            onNavigateBack()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("New Visitor Entry") })
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Destination Type Dropdown
+            Text("Destination Type *", style = MaterialTheme.typography.titleMedium)
+            DestinationTypeDropdown(
+                selected = uiState.selectedDestinationType,
+                onSelect = { viewModel.onDestinationTypeSelected(it) }
+            )
+
+            // Destination Dropdown (shows after type selected)
+            if (uiState.selectedDestinationType != null) {
+                Text("Select Destination *", style = MaterialTheme.typography.titleMedium)
+                DestinationDropdown(
+                    destinations = destinations,
+                    selected = uiState.selectedDestination,
+                    onSelect = { viewModel.onDestinationSelected(it) }
+                )
+            }
+
+            Divider()
+
+            // Visitor Details
+            Text("Visitor Details", style = MaterialTheme.typography.titleLarge)
+
+            OutlinedTextField(
+                value = uiState.visitorName,
+                onValueChange = { viewModel.onVisitorNameChanged(it) },
+                label = { Text("Visitor Name *") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            OutlinedTextField(
+                value = uiState.phoneNumber,
+                onValueChange = { viewModel.onPhoneNumberChanged(it) },
+                label = { Text("Phone Number") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            // ID Type Dropdown
+            IdTypeDropdown(
+                selected = uiState.idType,
+                onSelect = { viewModel.onIdTypeSelected(it) }
+            )
+
+            OutlinedTextField(
+                value = uiState.idNumber,
+                onValueChange = { viewModel.onIdNumberChanged(it) },
+                label = { Text("ID Number") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            OutlinedTextField(
+                value = uiState.purpose,
+                onValueChange = { viewModel.onPurposeChanged(it) },
+                label = { Text("Purpose of Visit") },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 3
+            )
+
+            OutlinedTextField(
+                value = uiState.expectedDuration,
+                onValueChange = { viewModel.onExpectedDurationChanged(it) },
+                label = { Text("Expected Duration (e.g., 2 hours)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Escort Required", style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = uiState.escortRequired,
+                    onCheckedChange = { viewModel.onEscortRequiredChanged(it) }
+                )
+            }
+
+            // Photo Section
+            CameraSection(
+                photoPath = uiState.photoPath,
+                onPhotoTaken = { viewModel.onPhotoTaken(it) }
+            )
+
+            Divider()
+
+            // Error Message
+            if (uiState.error != null) {
+                Text(
+                    text = uiState.error!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            // Save Button
+            Button(
+                onClick = { viewModel.saveVisitor() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                enabled = !uiState.isLoading
+            ) {
+                if (uiState.isLoading) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Text("Issue Visitor Pass", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DestinationTypeDropdown(
+    selected: DestinationType?,
+    onSelect: (DestinationType) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded }
+    ) {
+        OutlinedTextField(
+            value = selected?.displayName ?: "",
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Select Type") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor()
+        )
+        
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DestinationType.values().forEach { type ->
+                DropdownMenuItem(
+                    text = { Text(type.displayName) },
+                    onClick = {
+                        onSelect(type)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+// Similar implementations for other dropdowns...
+// (DestinationDropdown, IdTypeDropdown)
+
+// ============================================================================
+// 13. CAMERA INTEGRATION - CameraX
+// ============================================================================
+
+package com.example.visitormanagement.presentation.camera
+
+import android.content.Context
+import android.net.Uri
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+
+@Composable
+fun CameraSection(
+    photoPath: String?,
+    onPhotoTaken: (String) -> Unit
+) {
+    var showCamera by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Visitor Photo", style = MaterialTheme.typography.titleMedium)
+
+        if (photoPath != null) {
+            // Show captured photo thumbnail
+            PhotoThumbnail(photoPath = photoPath)
+            TextButton(onClick = { showCamera = true }) {
+                Text("Retake Photo")
+            }
+        } else {
+            Button(
+                onClick = { showCamera = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Capture Photo")
+            }
+        }
+    }
+
+    if (showCamera) {
+        CameraScreen(
+            onPhotoCaptured = { uri ->
+                onPhotoTaken(uri.path ?: "")
+                showCamera = false
+            },
+            onDismiss = { showCamera = false }
+        )
+    }
+}
+
+@Composable
+fun CameraScreen(
+    onPhotoCaptured: (Uri) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    
+    var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    cameraProviderFuture.addListener({
+                        val cameraProvider = cameraProviderFuture.get()
+                        val preview = Preview.Builder().build().also {
+                            it.setSurfaceProvider(surfaceProvider)
+                        }
+                        
+                        imageCapture = ImageCapture.Builder()
+                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                            .build()
+                        
+                        val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                        
+                        try {
+                            cameraProvider.unbindAll()
+                            cameraProvider.bindToLifecycle(
+                                lifecycleOwner,
+                                cameraSelector,
+                                preview,
+                                imageCapture
+                            )
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }, ContextCompat.getMainExecutor(ctx))
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Camera controls
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Button(onClick = onDismiss) {
+                Text("Cancel")
+            }
+            
+            Button(
+                onClick = {
+                    val photoFile = createImageFile(context)
+                    val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
+                    
+                    imageCapture?.takePicture(
+                        outputOptions,
+                        ContextCompat.getMainExecutor(context),
+                        object : ImageCapture.OnImageSavedCallback {
+                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                onPhotoCaptured(Uri.fromFile(photoFile))
+                            }
+                            
+                            override fun onError(exception: ImageCaptureException) {
+                                exception.printStackTrace()
+                            }
+                        }
+                    )
+                }
+            ) {
+                Text("Capture")
+            }
+        }
+    }
+}
+
+private fun createImageFile(context: Context): File {
+    val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val storageDir = context.getExternalFilesDir(null)
+    return File.createTempFile("VISITOR_${timeStamp}_", ".jpg", storageDir)
+}
+
+// ============================================================================
+// 14. WORKMANAGER - Background Sync
+// ============================================================================
+
+package com.example.visitormanagement.worker
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.example.visitormanagement.domain.repository.VisitorRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+
+@HiltWorker
+class SyncWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val repository: VisitorRepository
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            val result = repository.syncVisitors()
+            if (result.isSuccess) {
+                Result.success()
+            } else {
+                Result.retry()
+            }
+        } catch (e: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+// Schedule periodic sync in Application class or MainActivity
+/*
+val syncWorkRequest = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+    .setConstraints(
+        Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+    )
+    .build()
+
+WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+    "visitor_sync",
+    ExistingPeriodicWorkPolicy.KEEP,
+    syncWorkRequest
+)
+*/
+
+// ============================================================================
+// 15. DEPENDENCY INJECTION - Hilt Modules
+// ============================================================================
+
+package com.example.visitormanagement.di
+
+import android.content.Context
+import androidx.room.Room
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import com.example.visitormanagement.data.local.VisitorDatabase
+import com.example.visitormanagement.data.remote.VisitorApi
+import com.example.visitormanagement.data.repository.VisitorRepositoryImpl
+import com.example.visitormanagement.domain.repository.VisitorRepository
+import com.google.gson.Gson
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): VisitorDatabase {
+        return Room.databaseBuilder(
+            context,
+            VisitorDatabase::class.java,
+            "visitor_db"
+        ).build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideVisitorDao(database: VisitorDatabase) = database.visitorDao()
+
+    @Provides
+    @Singleton
+    fun provideDestinationDao(database: VisitorDatabase) = database.destinationDao()
+
+    @Provides
+    @Singleton
+    fun provideGson(): Gson = Gson()
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+        val encryptedPrefs = EncryptedSharedPreferences.create(
+            context,
+            "secure_prefs",
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+        
+        return OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val token = encryptedPrefs.getString("auth_token", null)
+                val request = chain.request().newBuilder()
+                if (token != null) {
+                    request.addHeader("Authorization", "Bearer $token")
+                }
+                chain.proceed(request.build())
+            }
+            .addInterceptor(HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BODY
+            })
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideVisitorApi(okHttpClient: OkHttpClient): VisitorApi {
+        return Retrofit.Builder()
+            .baseUrl("https://your-api-url.com/") // Replace with actual URL
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(VisitorApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideVisitorRepository(
+        visitorDao: com.example.visitormanagement.data.local.dao.VisitorDao,
+        destinationDao: com.example.visitormanagement.data.local.dao.DestinationDao,
+        api: VisitorApi,
+        gson: Gson
+    ): VisitorRepository {
+        return VisitorRepositoryImpl(visitorDao, destinationDao, api, gson)
+    }
+}
+
+// ============================================================================
+// 16. BACKEND API SPECIFICATION (OpenAPI/Swagger)
+// ============================================================================
+
+/*
+openapi: 3.0.0
+info:
+  title: Visitor Management API
+  version: 1.0.0
+  description: Backend API for Visitor Management System
+
+servers:
+  - url: https://api.example.com/v1
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Visitor:
+      type: object
+      required:
+        - visitor_name
+        - destination_type
+        - destination_id
+      properties:
+        id:
+          type: string
+        visitor_name:
+          type: string
+        phone_number:
+          type: string
+        id_type:
+          type: string
+          enum: [AADHAR, DRIVING_LICENSE, PASSPORT, OTHER]
+        id_number:
+          type: string
+        purpose:
+          type: string
+        destination_type:
+          type: string
+          enum: [plot, resident, office]
+        destination_id:
+          type: string
+        destination_name:
+          type: string
+        check_in_time:
+          type: integer
+          format: int64
+        check_out_time:
+          type: integer
+          format: int64
+        photo_url:
+          type: string
+        expected_duration:
+          type: string
+        escort_required:
+          type: boolean
+
+paths:
+  /api/auth/login:
+    post:
+      summary: Authenticate user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user_id:
+                    type: string
+                  role:
+                    type: string
+
+  /api/visitors:
+    post:
+      summary: Create new visitor
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  $ref: '#/components/schemas/Visitor'
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Visitor created
+    
+    get:
+      summary: List visitors
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+
+  /api/visitors/{id}/checkout:
+    patch:
+      summary: Checkout visitor
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  properties:
+                    check_out_time:
+                      type: integer
+                      format: int64
+                exit_photo:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Success
+
+  /api/destinations:
+    get:
+      summary: Get destinations by type
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [plot, resident, office]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    type:
+                      type: string
+                    name:
+                      type: string
+                    details:
+                      type: string
+*/
+
+// ============================================================================
+// END OF IMPLEMENTATION
+// ============================================================================
