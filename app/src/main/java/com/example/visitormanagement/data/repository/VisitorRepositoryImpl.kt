@@ -60,6 +60,12 @@ class VisitorRepositoryImpl @Inject constructor(
         return visitorDao.getVisitorById(id)?.toDomain()
     }
 
+    override fun getVisitorByIdFlow(id: Long): Flow<Visitor?> {
+        return visitorDao.getVisitorByIdFlow(id).map { entity ->
+            entity?.toDomain()
+        }
+    }
+
     override suspend fun checkoutVisitor(
         id: Long,
         checkOutTime: Long,

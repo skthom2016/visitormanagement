@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.visitormanagement.presentation.home.HomeScreen
 import com.example.visitormanagement.presentation.visitor.NewVisitorScreen
 import com.example.visitormanagement.presentation.viewvisitors.ViewVisitorsScreen
+import com.example.visitormanagement.presentation.visitordetail.VisitorDetailScreen
 import com.example.visitormanagement.ui.theme.VisitormanagementTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -77,6 +80,22 @@ fun VisitorManagementNavHost() {
 
         composable("view_visitors") {
             ViewVisitorsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onVisitorClick = { visitorId ->
+                    navController.navigate("visitor_detail/$visitorId")
+                }
+            )
+        }
+
+        composable(
+            route = "visitor_detail/{visitorId}",
+            arguments = listOf(navArgument("visitorId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val visitorId = backStackEntry.arguments?.getLong("visitorId") ?: 0L
+            VisitorDetailScreen(
+                visitorId = visitorId,
                 onNavigateBack = {
                     navController.popBackStack()
                 }
