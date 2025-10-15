@@ -243,13 +243,15 @@ class VisitorRepositoryImpl @Inject constructor(
         id = id,
         type = DestinationType.valueOf(type.uppercase()),
         name = name,
-        details = details
+        details = details,
+        ownerPhone = ownerPhone
     )
 
     private fun DestinationResponse.toEntity() = DestinationEntity(
         id = id,
         type = type,
         name = name,
-        details = details
+        details = details,
+        ownerPhone = ownerPhone
     )
 }

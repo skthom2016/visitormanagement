@@ -32,7 +32,9 @@ object AppModule {
             context,
             VisitorDatabase::class.java,
             "visitor_db"
-        ).build()
+        )
+        .fallbackToDestructiveMigration()
+        .build()
     }
 
     @Provides
