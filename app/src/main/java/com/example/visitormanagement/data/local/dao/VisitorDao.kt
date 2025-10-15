@@ -18,6 +18,9 @@ interface VisitorDao {
     @Query("SELECT * FROM visitors WHERE id = :id")
     suspend fun getVisitorById(id: Long): VisitorEntity?
 
+    @Query("SELECT * FROM visitors WHERE id = :id")
+    fun getVisitorByIdFlow(id: Long): Flow<VisitorEntity?>
+
     @Query("SELECT * FROM visitors WHERE isSynced = 0")
     suspend fun getUnsyncedVisitors(): List<VisitorEntity>
 

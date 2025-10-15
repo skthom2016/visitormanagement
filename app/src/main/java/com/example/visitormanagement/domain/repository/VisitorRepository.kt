@@ -11,6 +11,7 @@ interface VisitorRepository {
     fun getAllVisitors(): Flow<List<Visitor>>
     fun getVisitorsByDate(startOfDay: Long, endOfDay: Long): Flow<List<Visitor>>
     suspend fun getVisitorById(id: Long): Visitor?
+    fun getVisitorByIdFlow(id: Long): Flow<Visitor?>
     suspend fun checkoutVisitor(id: Long, checkOutTime: Long, exitPhotoPath: String?): Result<Unit>
     suspend fun syncVisitors(): Result<Int>
     fun getDestinations(type: DestinationType): Flow<List<Destination>>

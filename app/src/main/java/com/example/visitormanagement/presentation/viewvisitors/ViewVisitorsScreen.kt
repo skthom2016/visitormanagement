@@ -21,7 +21,8 @@ import java.util.*
 @Composable
 fun ViewVisitorsScreen(
     viewModel: ViewVisitorsViewModel = hiltViewModel(),
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onVisitorClick: (Long) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val datePickerState = rememberDatePickerState()
@@ -116,7 +117,10 @@ fun ViewVisitorsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.visitors) { visitor ->
-                        VisitorCard(visitor = visitor)
+                        VisitorCard(
+                            visitor = visitor,
+                            onClick = { onVisitorClick(visitor.id) }
+                        )
                     }
                 }
             }
@@ -151,9 +155,14 @@ fun ViewVisitorsScreen(
 }
 
 @Composable
-fun VisitorCard(visitor: Visitor) {
+fun VisitorCard(
+    visitor: Visitor,
+    onClick: () -> Unit = {}
+) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
