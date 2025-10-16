@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "424048951247",
+    "project_id": "visitormanagement-8161e",
+    "storage_bucket": "visitormanagement-8161e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:424048951247:android:8c5dd1b8defe356527dcba",
+        "android_client_info": {
+          "package_name": "com.example.visitormanagement"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDHURbMdKabAzEECq5OMpNVsyUAP0-vJdo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

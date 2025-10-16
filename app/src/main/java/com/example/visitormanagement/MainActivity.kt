@@ -18,6 +18,7 @@ import com.example.visitormanagement.presentation.home.HomeScreen
 import com.example.visitormanagement.presentation.visitor.NewVisitorScreen
 import com.example.visitormanagement.presentation.viewvisitors.ViewVisitorsScreen
 import com.example.visitormanagement.presentation.visitordetail.VisitorDetailScreen
+import com.example.visitormanagement.presentation.settings.StorageManagementScreen
 import com.example.visitormanagement.ui.theme.VisitormanagementTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -66,6 +67,9 @@ fun VisitorManagementNavHost() {
                 },
                 onNavigateToViewVisitors = {
                     navController.navigate("view_visitors")
+                },
+                onNavigateToSettings = {
+                    navController.navigate("storage_settings")
                 }
             )
         }
@@ -96,6 +100,14 @@ fun VisitorManagementNavHost() {
             val visitorId = backStackEntry.arguments?.getLong("visitorId") ?: 0L
             VisitorDetailScreen(
                 visitorId = visitorId,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable("storage_settings") {
+            StorageManagementScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 }

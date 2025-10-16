@@ -7,7 +7,14 @@ import androidx.security.crypto.MasterKey
 import com.example.visitormanagement.data.local.VisitorDatabase
 import com.example.visitormanagement.data.remote.VisitorApi
 import com.example.visitormanagement.data.repository.VisitorRepositoryImpl
+import com.example.visitormanagement.data.repository.TieredVisitorRepository
 import com.example.visitormanagement.domain.repository.VisitorRepository
+import com.example.visitormanagement.util.ExcelArchiver
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ktx.firestore
+import com.google.firebase.ktx.Firebase
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.ktx.storage
 import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
@@ -103,5 +110,43 @@ object AppModule {
         gson: Gson
     ): VisitorRepository {
         return VisitorRepositoryImpl(visitorDao, destinationDao, api, gson)
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseFirestore(): FirebaseFirestore {
+        return Firebase.firestore
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseStorage(): FirebaseStorage {
+        return Firebase.storage
+    }
+
+    @Provides
+    @Singleton
+    fun provideExcelArchiver(@ApplicationContext context: Context): ExcelArchiver {
+        return ExcelArchiver(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideTieredVisitorRepository(
+        visitorDao: com.example.visitormanagement.data.local.dao.VisitorDao,
+        destinationDao: com.example.visitormanagement.data.local.dao.DestinationDao,
+        firestore: FirebaseFirestore,
+        storage: FirebaseStorage,
+        excelArchiver: ExcelArchiver,
+        @ApplicationContext context: Context
+    ): TieredVisitorRepository {
+        return TieredVisitorRepository(
+            visitorDao,
+            destinationDao,
+            firestore,
+            storage,
+            excelArchiver,
+            context
+        )
     }
 }

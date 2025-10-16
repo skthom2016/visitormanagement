@@ -9,6 +9,12 @@ interface DestinationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(destinations: List<DestinationEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDestination(destination: DestinationEntity)
+
+    @Query("SELECT * FROM destinations ORDER BY type ASC, name ASC")
+    suspend fun getAllDestinations(): List<DestinationEntity>
+
     @Query("SELECT * FROM destinations WHERE type = :type ORDER BY name ASC")
     fun getDestinationsByType(type: String): Flow<List<DestinationEntity>>
 
